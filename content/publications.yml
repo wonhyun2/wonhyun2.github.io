@@ -70,13 +70,7 @@ papers:
     title: "Where, When, and How Do Physics-Informed Deep Learning Models Improve Hurricane-Induced Compound Flooding Predictions?"
     venue: "Water Resources Research"
     details: "under review"
-    doi: "10.22541/essoar.15005345/v1" 
-  - year: 2026
-    type: submitted
-    authors: "Zhang, Y., Scanlon, B.R., Kyne, D., Stephens, K., Porter, B., Dashtian, H. and Lee, W."
-    title: "Decadal Settlement Dynamics in Texas Colonias Revealed by Remote Sensing"
-    venue: "Environmental Research Letters"
-    details: "in press"
+    doi: "10.22541/essoar.15005345/v1"   
   - year: 2026
     type: submitted
     authors: "Lee, W., Sun, A.Y., Scanlon, B.R. and Azizzadenesheli, K."
@@ -97,6 +91,13 @@ papers:
     details: "in preparation"
   
   # ---------------- Journal articles
+  - year: 2026
+    type: journal
+    authors: "Zhang, Y., Scanlon, B.R., Kyne, D., Stephens, K., Porter, B., Dashtian, H. and Lee, W."
+    title: "Decadal Settlement Dynamics in Texas Colonias Revealed by Remote Sensing"
+    venue: "Environmental Research Letters"
+    #details: "15(11), 2153"
+    doi: "10.1088/1748-9326/aec618"
   - year: 2026
     type: journal
     authors: "Kyne, D., Scanlon B.R., Zhang, Y., Stephens K., Porter, B., Lee, W. and Vega, A."
