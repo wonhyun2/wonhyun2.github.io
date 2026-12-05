@@ -16,6 +16,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="assets/css/style.css?v=20261027">
+  <!--build:head-->
+  <noscript><style>.reveal { opacity: 1 !important; transform: none !important; }</style></noscript>
 </head>
 <body>
 
@@ -121,6 +123,51 @@
       </div>
       <aside class="map-card" id="map-card" hidden></aside>
       <div class="map-legend" id="map-legend"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FLOOD LAB: 3D terrain + in-browser AI (features.yml: lab · content/lab.yml) ============ -->
+<section class="section dark lab" id="lab" data-feature="lab" hidden>
+  <div class="wrap">
+    <p class="kicker light" data-i18n="lab.kicker">Interactive</p>
+    <h2 class="h2 light" id="lab-title">Flood lab</h2>
+    <p class="light-sub lab-intro" id="lab-intro"></p>
+
+    <div class="lab-block">
+      <div class="lab-head">
+        <h3 class="lab-h" id="t3d-title">3D terrain</h3>
+        <div class="map-views t3d-views" id="t3d-views"></div>
+      </div>
+      <div class="t3d-shell">
+        <div class="t3d" id="t3d" role="region" aria-label="3D terrain map"></div>
+        <div class="t3d-water" id="t3d-water" hidden>
+          <label for="t3d-level" data-i18n="lab.level">Water level</label>
+          <input type="range" id="t3d-level" min="0" max="6" step="0.1" value="2">
+          <output id="t3d-level-v">2.0 m</output>
+        </div>
+        <p class="t3d-msg" id="t3d-msg" hidden></p>
+      </div>
+      <p class="lab-note" id="t3d-note"></p>
+      <p class="lab-note dim" id="t3d-water-note" hidden></p>
+    </div>
+
+    <div class="lab-block ai" id="ai">
+      <div class="ai-side">
+        <h3 class="lab-h" id="ai-title">AI flood surrogate</h3>
+        <p class="ai-text" id="ai-text"></p>
+        <div class="chips ai-presets" id="ai-presets" role="group"></div>
+        <div class="ai-inputs" id="ai-inputs"></div>
+        <button class="ai-run" id="ai-run" type="button"><span class="ai-run-ic">▶</span><span id="ai-run-l" data-i18n="lab.run">Run the model in my browser</span></button>
+        <dl class="ai-stats" id="ai-stats"></dl>
+        <p class="lab-note" id="ai-metrics"></p>
+        <p class="lab-note dim" id="ai-note"></p>
+      </div>
+      <figure class="ai-fig">
+        <canvas id="ai-canvas" width="640" height="640" aria-label="Maximum flood depth map"></canvas>
+        <div class="ai-views" id="ai-views" role="group" hidden></div>
+        <figcaption class="ai-legend" id="ai-legend"></figcaption>
+      </figure>
     </div>
   </div>
 </section>

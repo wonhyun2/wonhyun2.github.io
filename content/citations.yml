@@ -1,0 +1,28 @@
+# Written automatically every week by tools/sync_publications.py (OpenAlex). Do not edit by hand.
+updated: '2026-12-04'
+source: OpenAlex
+orcid: 0000-0003-1987-6304
+total: 136
+h_index: null
+works:
+  10.1109/iccvw60793.2023.00401: 45
+  10.48550/arxiv.2307.16090: 45
+  10.1007/s11069-023-06247-9: 38
+  10.1016/j.coastaleng.2025.104721: 17
+  10.9753/icce.v36.papers.3: 15
+  10.1029/2025ef007678: 5
+  10.1061/(asce)ww.1943-5460.0000362: 4
+  10.1016/j.jhydrol.2026.135808: 3
+  10.5194/egusphere-egu24-21937: 3
+  10.3390/jmse12040678: 3
+  10.1016/j.envsoft.2026.107010: 2
+  10.3390/su18168603: 1
+  10.2139/ssrn.5261488: 0
+  10.5281/zenodo.20411504: 0
+  10.22541/essoar.15005345/v1: 0
+  10.2139/ssrn.7228030: 0
+  10.2139/ssrn.7202558: 0
+  10.2139/ssrn.7545121: 0
+  10.2139/ssrn.7544079: 0
+  10.3390/land15112153: 0
+  10.1088/1748-9326/aec618: 0

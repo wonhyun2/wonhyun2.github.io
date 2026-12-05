@@ -234,3 +234,28 @@ Static site, no build step. All content lives in `content/*.yml`; `assets/js/mai
 **Publish:** create a public repo named `<username>.github.io`, upload the *contents* of this folder, then *Settings → Pages → Deploy from branch → main / (root)*.
 **Edit:** open any `content/*.yml` on github.com → pencil icon → commit; the site updates in 1–2 minutes. YAML errors are shown in an orange banner with file and line number.
 Libraries: js-yaml 4.1.0 (bundled locally, MIT). Fonts: Google Fonts (Fraunces, Inter, JetBrains Mono).
+
+---
+
+## 7. 자동 빌드 · 검색 노출 · 논문 동기화 · Flood lab (2026-12 업데이트)
+
+편집 방법은 그대로입니다 — `content/*.yml` 만 고치면 됩니다. 달라진 점은 **저장(커밋)하면 GitHub Actions가 사이트를 "빌드"해서 올린다**는 것뿐입니다.
+
+| 무엇 | 어디 | 하는 일 |
+|---|---|---|
+| 사전 렌더(빌드) | `tools/build.py`, `.github/workflows/deploy.yml` | 브라우저로 페이지를 미리 그려 `index.html`(영어)·`ko.html`(한국어)로 저장 → 구글·Google Scholar·카카오톡/LinkedIn 미리보기·AI 검색이 내용을 읽을 수 있음. YAML이 깨지면 배포를 멈추고 기존 사이트 유지 |
+| 검색 메타데이터 | 빌드가 자동 생성 | JSON-LD(인물 + 논문), Open Graph/Twitter 카드, hreflang, `sitemap.xml`, `robots.txt`, `llms.txt` — 설정은 `features.yml → seo` |
+| 논문·인용 수 동기화 | `tools/sync_publications.py`, `.github/workflows/sync-publications.yml` | 매주 월요일 ORCID로 OpenAlex 확인 → `content/citations.yml`(인용 수) 자동 갱신, **새 논문은 Pull Request로 제안**(직접 Merge해야 반영) |
+| Flood lab | `content/lab.yml`, `features.yml → lab` | 3D 지형 지도(MapLibre) + 브라우저에서 돌아가는 AI 대리모델(ONNX Runtime Web) |
+| 데모 AI 모델 | `tools/train_demo_surrogate.py` | 가상 지형에서 학습한 데모 모델 생성. 실제 AI-LSM/FNO로 바꾸는 법은 파일 맨 위 설명 |
+
+### 처음 한 번만 (GitHub 설정 2곳)
+1. 저장소 **Settings → Pages → Build and deployment → Source: `GitHub Actions`**
+2. 저장소 **Settings → Actions → General → Workflow permissions** → **Read and write permissions** 선택, **Allow GitHub Actions to create and approve pull requests** 체크
+
+### 내 컴퓨터에서 빌드 결과 미리보기
+```bash
+pip install -r tools/requirements.txt && python -m playwright install chromium
+python tools/build.py && python -m http.server -d _site 8000     # → http://localhost:8000
+```
+(예전처럼 `python -m http.server` 로 바로 열어도 동작합니다 — 빌드 없이 YAML을 직접 읽음)

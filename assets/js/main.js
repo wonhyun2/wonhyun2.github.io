@@ -6,8 +6,13 @@
   'use strict';
   const FILES = ['profile', 'research', 'publications', 'projects', 'news', 'people', 'honors', 'gallery'];
   // optional files: missing = section simply stays hidden (no error banner)
-  const OPTIONAL = ['features', 'media', 'sites', 'software', 'explorer', 'stories', 'teaching', 'join'];
+  const OPTIONAL = ['features', 'media', 'sites', 'software', 'explorer', 'stories', 'teaching', 'join', 'lab', 'citations'];
   const PREVIEW = new URLSearchParams(location.search).has('preview');
+  // build step (tools/build.py): pages are pre-rendered; __BUILD__ = content version, data-page-lang = page language
+  const PRERENDER = new URLSearchParams(location.search).has('prerender');
+  const BUILD = window.__BUILD__ || '';
+  const PAGE_LANG = document.documentElement.dataset.pageLang || '';
+  const PAGE_FOR = { en: './', ko: 'ko.html' };
   const $ = (s, r = document) => r.querySelector(s);
   const el = (tag, attrs = {}, html = '') => {
     const e = document.createElement(tag);
@@ -47,7 +52,15 @@
   const LANGS = ['en', 'ko'];
   const LANG = (() => {
     const q = new URLSearchParams(location.search).get('lang');
-    if (LANGS.includes(q)) { try { localStorage.setItem('lang', q); } catch (e) {} return q; }
+    if (PAGE_LANG) {
+      // pre-rendered page: the URL decides (index.html = English, ko.html = 한국어).
+      // old ?lang= links and a remembered 한국어 choice on the English page go to the matching page.
+      let want = LANGS.includes(q) ? q : '';
+      if (!want && PAGE_LANG === 'en') { try { if (localStorage.getItem('lang') === 'ko') want = 'ko'; } catch (e) {} }
+      if (want && want !== PAGE_LANG) { location.replace(PAGE_FOR[want] + location.hash); }
+      return PAGE_LANG;
+    }
+    if (LANGS.includes(q)) { if (!PRERENDER) { try { localStorage.setItem('lang', q); } catch (e) {} } return q; }
     try { const s = localStorage.getItem('lang'); if (LANGS.includes(s)) return s; } catch (e) {}
     return 'en';
   })();
@@ -80,7 +93,15 @@
     'teach.kicker': '강의', 'teach.courses': '과목', 'teach.exp': '경험', 'teach.new': '신설',
     'join.kicker': '예비 학생', 'join.who': '이런 분을 찾습니다', 'join.projects': '가능한 연구 주제', 'join.culture': '일하는 방식', 'join.email': '이메일 보내기',
     'visits': '방문 {n}회',
-    'ideas.ex': '적용 예', 'cv.download': 'CV 다운로드', 'copy': '복사', 'copied': '복사됨', 'foot.top': '맨 위로 ↑'
+    'ideas.ex': '적용 예', 'cv.download': 'CV 다운로드', 'copy': '복사', 'copied': '복사됨', 'foot.top': '맨 위로 ↑',
+    'pub.cited': '인용 {n}회', 'pub.citesrc': '인용 수: OpenAlex, {d} 기준 (매주 자동 갱신)',
+    'lab.kicker': '인터랙티브', 'lab.level': '수위', 'lab.run': '내 브라우저에서 모델 실행', 'lab.loading': '모델 실행기를 불러오는 중… {p}', 'lab.ready': '실행 중 — 슬라이더를 움직여 보세요',
+    'lab.maxd': '최대 수심', 'lab.area': '침수 면적 (>10 cm)', 'lab.time': '계산 시간', 'lab.backend': '실행 위치', 'lab.cpu': '내 기기 (WASM)',
+    'lab.v.ai': 'AI', 'lab.v.solver': '물리 모델', 'lab.v.diff': '차이', 'lab.depth': '최대 침수심 (m)', 'lab.diffl': 'AI − 물리 모델 (m)',
+    'lab.preview': '물리 모델 결과 미리보기 — 위 버튼을 누르면 AI가 직접 계산합니다',
+    'lab.metrics': '학습에 쓰지 않은 폭풍 {n}개로 검증: 오차(RMSE) {r} cm · 침수 범위 일치도(CSI) {c}. 물리 모델은 폭풍 하나에 {s}초, 신경망은 수 밀리초.',
+    'lab.vs': '이 프리셋의 물리 모델 대비: RMSE {r} cm · CSI {c}', 'lab.nomap': '3D 지도 타일을 불러올 수 없습니다 (오프라인이거나 네트워크에서 차단됨).', 'lab.nogl': '이 브라우저에서는 3D 지도(WebGL)를 쓸 수 없습니다.',
+    'lab.fail': '모델을 불러오지 못했습니다: '
   } };
   const t = (k, en) => (UI[LANG] && UI[LANG][k] != null) ? UI[LANG][k] : en;
   // YAML: replace X with X_ko (when present) everywhere in the data
@@ -102,6 +123,7 @@
       b.addEventListener('click', () => {
         if (b.dataset.lang === LANG) return;
         try { localStorage.setItem('lang', b.dataset.lang); } catch (e) {}
+        if (PAGE_LANG) { location.href = PAGE_FOR[b.dataset.lang] + location.hash; return; }
         const u = new URL(location.href); u.searchParams.set('lang', b.dataset.lang); location.replace(u.toString());
       });
     });
@@ -126,12 +148,22 @@
     }
     if (!window.jsyaml) { showError('js-yaml 라이브러리를 불러오지 못했습니다 (인터넷 연결 확인).'); return; }
     const data = {}, errs = [];
+    // built site: all YAML files arrive in one request (content/bundle.json, written by tools/build.py)
+    let bundle = null;
+    if (BUILD) { try { const r = await fetch(`content/bundle.json?v=${BUILD}`); if (r.ok) bundle = await r.json(); } catch (e) {} }
     await Promise.all([...FILES, ...OPTIONAL].map(async f => {
       try {
-        const r = await fetch(`content/${f}.yml?v=${Date.now()}`);
-        if (!r.ok && OPTIONAL.includes(f)) { data[f] = {}; return; }
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        data[f] = localize(jsyaml.load(await r.text()) || {});
+        let text;
+        if (bundle) {
+          if (!(f in bundle)) { if (OPTIONAL.includes(f)) { data[f] = {}; return; } throw new Error('missing'); }
+          text = bundle[f];
+        } else {
+          const r = await fetch(`content/${f}.yml?v=${BUILD || Date.now()}`);
+          if (!r.ok && OPTIONAL.includes(f)) { data[f] = {}; return; }
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          text = await r.text();
+        }
+        data[f] = localize(jsyaml.load(text) || {});
       } catch (e) {
         errs.push(`<b>content/${f}.yml</b>: ${esc(e.reason || e.message)}${e.mark ? ` — line ${e.mark.line + 1}, column ${e.mark.column + 1}` : ''}`);
         data[f] = {};
@@ -139,6 +171,8 @@
     }));
     if (errs.length) showError('YAML 파일에 오류가 있습니다 (YAML error):\n' + errs.join('\n') + '\n흔한 원인: 들여쓰기(스페이스 2칸), 콜론(:)이 들어간 문장을 따옴표로 감싸지 않음.');
     const safe = (fn, d, name) => { try { fn(d); } catch (e) { console.error(name, e); } };
+    resetPrerendered();
+    CITES = data.citations || {};
     safe(renderProfile, data.profile, 'profile');
     safe(renderResearch, data.research, 'research');
     safe(renderIdeas, data.research && data.research.approach, 'ideas');
@@ -156,10 +190,19 @@
     if (on.media_video) safe(renderMedia, data.media, 'media');
     if (on.teaching) safe(renderTeaching, data.teaching, 'teaching');
     if (on.join) safe(renderJoin, data.join, 'join');
+    if (on.lab) safe(renderLab, data.lab, 'lab');
     safe(setupAnalytics, data.features && data.features.analytics, 'analytics');
     setupReveal();
+    document.documentElement.dataset.rendered = errs.length ? 'error' : '1';
   }
   function showError(html) { const b = $('#load-error'); b.innerHTML = html; b.hidden = false; }
+  // A pre-rendered page already holds the content (for search engines and link previews).
+  // Remove the few pieces that renderers *add next to* their box, so rendering again does not double them.
+  function resetPrerendered() {
+    if (!PAGE_LANG) return;
+    document.querySelectorAll('.sw-chips, .sw-note-top, .sw-inv, .news-more, .map-base, .preview-tag').forEach(e => e.remove());
+  }
+  let CITES = {};
 
   // ------------------------------------------------------------------ profile
   function renderProfile(p) {
@@ -188,7 +231,7 @@
     if (m.avatar) $('#avatar').src = m.avatar;
     const hv = $('#hero-video');
     if (m.hero_video) { hv.querySelector('source').src = m.hero_video; if (m.hero_poster) hv.poster = m.hero_poster; hv.load(); }
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) hv.play().catch(() => {});
+    if (!PRERENDER && !matchMedia('(prefers-reduced-motion: reduce)').matches) hv.play().catch(() => {});
 
     $('#bio').innerHTML = list(p.bio).map(t => `<p>${md(t)}</p>`).join('');
     $('#appointments').innerHTML = list(p.appointments).map(a => `<li><b>${esc(a.role)}</b><span>${esc(a.org)} · ${esc(a.years)}</span></li>`).join('');
@@ -205,10 +248,13 @@
     $('#stats').innerHTML = list(p.stats).map((s, i) => `<div class="stat" style="--c:${esc(pc[i % pc.length] || '#0e1726')}"><b>${esc(s.value)}</b><span>${esc(s.label)}</span></div>`).join('');
 
     // overview video
-    $('#ov-title').textContent = m.overview_title || 'Research overview';
-    $('#ov-cap').textContent = m.overview_caption || '';
     const pl2 = $('#player');
-    if (m.overview_youtube) {
+    if (pl2) {
+      $('#ov-title').textContent = m.overview_title || 'Research overview';
+      $('#ov-cap').textContent = m.overview_caption || '';
+    }
+    if (!pl2) { /* overview section already removed */ }
+    else if (m.overview_youtube) {
       pl2.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${esc(m.overview_youtube)}?rel=0" title="Research overview" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>`;
     } else if (m.overview_video) {
       pl2.innerHTML = `<video controls preload="none" playsinline poster="${esc(m.overview_poster || '')}"><source src="${esc(m.overview_video)}" type="video/mp4"></video>`;
@@ -427,11 +473,20 @@
             <p class="pub-venue"><i>${esc(p.venue || '')}</i>${showDetails ? `<span>${esc(p.details)}</span>` : ''}
               <span class="badge ${p._st ? stCls(p._st) : esc(p.type)}">${p._st ? esc(stLabel(p._st)) : (LBL[p.type] || esc(p.type || ''))}</span>
               ${p.selected ? `<span class="badge star">${t('pub.b.star', '★ Selected')}</span>` : ''}
-              ${p.doi ? `<a class="doi" href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}</p>
+              ${p.doi ? `<a class="doi" href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}
+              ${citeOf(p) ? `<span class="cites" title="OpenAlex">${esc(t('pub.cited', 'Cited by {n}').replace('{n}', citeOf(p)))}</span>` : ''}</p>
           </div>`; }).join('')}</div></div>`).join('') : `<p class="pub-empty">${t('pub.empty', 'No matching publications.')}</p>`;
     }
     draw();
+    const note = $('.pub-note');
+    if (note && CITES.updated && !note.querySelector('.cite-src')) note.insertAdjacentHTML('beforeend', ` <span class="cite-src">${esc(t('pub.citesrc', 'Citation counts: OpenAlex, as of {d} (updated weekly).').replace('{d}', String(CITES.updated)))}</span>`);
   }
+  // citations.yml (written weekly by tools/sync_publications.py): works: { "10.xxxx/yyy": 12 }
+  const citeOf = p => {
+    const w = CITES.works || {}; if (!p.doi) return 0;
+    const n = +w[String(p.doi).toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '')] || 0;
+    return n > 0 ? n : 0;
+  };
 
   // ------------------------------------------------------------------ news
   function renderNews(d) {
@@ -589,6 +644,7 @@
     $('#sites-title').textContent = d.title || 'From the ocean to the hills';
     $('#sites-intro').innerHTML = md(d.intro || '');
     const box = $('#site-map');
+    if (PRERENDER) return;   // the interactive map is drawn only in the visitor's browser
     if (!window.L) { box.innerHTML = '<p class="map-fallback">Map library failed to load.</p>'; return; }
     const views = d.views || { texas: { center: [29.3, -97.4], zoom: 6 } };
     const startKey = d.start && views[d.start] ? d.start : Object.keys(views)[0];
@@ -840,10 +896,287 @@
     $('#join-apply').innerHTML = `<p>${md(a.text || '')}</p>${a.email ? `<a class="btn btn-sm" href="mailto:${esc(a.email)}?subject=${encodeURIComponent(a.subject || '')}">${icon('mail')} ${esc(t('join.email', 'Email me'))}</a>` : ''}`;
   }
 
+  // ------------------------------------------------------------------ flood lab (content/lab.yml): 3D terrain + AI surrogate in the browser
+  const ASSET = p => new URL(p, document.baseURI).href;
+  const mkCanvas = n => typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(n, n) : Object.assign(document.createElement('canvas'), { width: n, height: n });
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function renderLab(d) {
+    if (!d) return;
+    $('#lab-title').textContent = d.title || 'Flood lab';
+    $('#lab-intro').innerHTML = md(d.intro || '');
+    renderTerrain(d.terrain || {});
+    renderSurrogate(d.surrogate || {});
+  }
+
+  // ---- 3D terrain (MapLibre GL, loaded only when the section comes near the screen)
+  function renderTerrain(c) {
+    const views = list(c.views), block = $('#t3d').closest('.lab-block');
+    if (!views.length) { block.remove(); return; }
+    $('#t3d-title').textContent = c.title || '3D terrain';
+    const vb = $('#t3d-views'), rng = $('#t3d-level');
+    let cur = 0, map = null;
+    vb.innerHTML = views.map((v, i) => `<button type="button" data-i="${i}" aria-pressed="${i === 0}">${esc(v.name)}</button>`).join('');
+    const showView = () => {
+      const v = views[cur], w = !!v.water;
+      $('#t3d-note').innerHTML = md(v.note || '');
+      $('#t3d-water').hidden = !w;
+      const wn = $('#t3d-water-note'); wn.hidden = !w; wn.innerHTML = md(c.water_note || '');
+      if (w) { rng.max = v.level_max || 6; rng.value = v.level ?? 2; $('#t3d-level-v').textContent = `${(+rng.value).toFixed(1)} m`; }
+    };
+    showView();
+    if (PRERENDER) return;
+    const cam = v => ({ center: [v.center[1], v.center[0]], zoom: v.zoom ?? 12, pitch: v.pitch ?? 60, bearing: v.bearing ?? 0 });
+    const msg = s => { const m = $('#t3d-msg'); m.textContent = s || ''; m.hidden = !s; };
+    vb.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      cur = +b.dataset.i; vb.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); showView();
+      if (map) { map.flyTo({ ...cam(views[cur]), duration: reduced() ? 0 : 2600, essential: true }); setWater(); }
+    });
+    const TERR = c.dem_tiles || 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+    const IMG = c.imagery_tiles || 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+    // bathtub water: decode the terrain tile (Terrarium: R*256 + G + B/256 - 32768 m) and paint cells below the level
+    const ELEV = new Map();
+    async function elevation(z, x, y, signal) {
+      const k = `${z}/${x}/${y}`; if (ELEV.has(k)) return ELEV.get(k);
+      const r = await fetch(TERR.replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal });
+      if (!r.ok) throw new Error(`terrain ${r.status}`);
+      const bmp = await createImageBitmap(await r.blob());
+      const g = mkCanvas(256).getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0, 256, 256);
+      const p = g.getImageData(0, 0, 256, 256).data, e = new Float32Array(65536);
+      for (let i = 0; i < 65536; i++) e[i] = p[4 * i] * 256 + p[4 * i + 1] + p[4 * i + 2] / 256 - 32768;
+      if (ELEV.size > 300) ELEV.delete(ELEV.keys().next().value);
+      ELEV.set(k, e); return e;
+    }
+    async function floodTile(params, ac) {
+      const m = params.url.match(/^flood:\/\/(\d+)\/(\d+)\/(\d+)\?l=([-\d.]+)/);
+      const e = await elevation(m[1], m[2], m[3], ac.signal), L = +m[4];
+      const cv = mkCanvas(256), g = cv.getContext('2d'), im = g.createImageData(256, 256), o = im.data;
+      for (let i = 0; i < 65536; i++) {
+        const h = e[i]; if (!(h > -0.5 && h < L)) continue;      // open sea stays as imagery
+        const d = Math.min(1, (L - h) / 3);
+        o[4 * i] = 56 - 30 * d; o[4 * i + 1] = 189 - 90 * d; o[4 * i + 2] = 248 - 40 * d; o[4 * i + 3] = 110 + 120 * d;
+      }
+      g.putImageData(im, 0, 0);
+      return { data: await createImageBitmap(cv) };
+    }
+    function setWater() {
+      if (!map || !map.getLayer('flood')) return;
+      const on = !!views[cur].water;
+      map.setLayoutProperty('flood', 'visibility', on ? 'visible' : 'none');
+      if (on) map.getSource('flood').setTiles([`flood://{z}/{x}/{y}?l=${(+rng.value).toFixed(1)}`]);
+    }
+    let wt = 0;
+    rng.addEventListener('input', () => { $('#t3d-level-v').textContent = `${(+rng.value).toFixed(1)} m`; clearTimeout(wt); wt = setTimeout(setWater, 90); });
+    async function init() {
+      const probe = document.createElement('canvas');
+      if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) { msg(t('lab.nogl', '3D maps need WebGL, which this browser does not offer.')); return; }
+      let ml;
+      try { ml = await import(ASSET('assets/vendor/maplibre/maplibre-gl.mjs')); }
+      catch (e) { console.error(e); msg('Map library failed to load.'); return; }
+      document.head.append(el('link', { rel: 'stylesheet', href: ASSET('assets/vendor/maplibre/maplibre-gl.css') }));
+      ml.addProtocol('flood', floodTile);
+      const v = cam(views[cur]);
+      map = new ml.Map({
+        container: $('#t3d'), ...v, zoom: v.zoom - (reduced() ? 0 : 2.2), pitch: reduced() ? v.pitch : 20,
+        maxPitch: 85, cooperativeGestures: true, attributionControl: { compact: true },
+        style: {
+          version: 8,
+          sources: {
+            sat: { type: 'raster', tiles: [IMG], tileSize: 256, maxzoom: 19, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' },
+            dem: { type: 'raster-dem', tiles: [TERR], tileSize: 256, maxzoom: 15, encoding: 'terrarium', attribution: 'Terrain: Mapzen / AWS Terrain Tiles' },
+            hs: { type: 'raster-dem', tiles: [TERR], tileSize: 256, maxzoom: 15, encoding: 'terrarium' },
+            flood: { type: 'raster', tiles: [`flood://{z}/{x}/{y}?l=${(+rng.value).toFixed(1)}`], tileSize: 256, maxzoom: 15 }
+          },
+          layers: [
+            { id: 'sat', type: 'raster', source: 'sat' },
+            { id: 'hs', type: 'hillshade', source: 'hs', paint: { 'hillshade-exaggeration': 0.3, 'hillshade-shadow-color': '#06101f' } },
+            { id: 'flood', type: 'raster', source: 'flood', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.9, 'raster-fade-duration': 0 } }
+          ],
+          terrain: { source: 'dem', exaggeration: +c.exaggeration || 1.5 }
+        }
+      });
+      map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-right');
+      let tiles = 0, bad = 0;
+      map.on('data', e => { if (e.dataType === 'source' && e.tile) { tiles++; msg(''); } });
+      map.on('error', e => { console.warn('map', e && e.error && e.error.message); if (++bad >= 6 && !tiles) msg(t('lab.nomap', 'The 3D map tiles could not load (offline, or blocked by this network).')); });
+      map.on('load', () => { setWater(); if (!reduced()) map.flyTo({ ...cam(views[cur]), duration: 3200, essential: true }); });
+    }
+    const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); init(); } }, { rootMargin: '400px' });
+    io.observe($('#t3d'));
+  }
+
+  // ---- AI surrogate (ONNX Runtime Web; the 15 MB runtime loads only when the visitor presses Run)
+  function renderSurrogate(c) {
+    const box = $('#ai');
+    if (!c.model || !c.meta) { box.remove(); return; }
+    $('#ai-title').textContent = c.title || 'AI flood surrogate';
+    $('#ai-text').innerHTML = md(c.text || '');
+    $('#ai-note').innerHTML = md(c.demo_note || '');
+    if (PRERENDER) return;
+    fetch(ASSET(c.meta)).then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+      .then(meta => setupAI(c, meta))
+      .catch(e => { $('#ai-metrics').textContent = t('lab.fail', 'Could not load the model: ') + e.message; });
+  }
+  function setupAI(c, meta) {
+    const N = meta.grid.n, dx = meta.grid.dx_m || 100, dem = meta.dem, mask = meta.mask, ins = list(meta.inputs);
+    const vals = Object.fromEntries(ins.map(i => [i.id, +i.value]));
+    const presets = list(meta.presets), PL = c.presets || {}, IL = c.inputs || {};
+    let ort = null, session = null, preset = null, view = 'ai', ai = null, busy = false, again = false;
+    const fmt = (i, v) => (i.max - i.min) <= 10 ? (+v).toFixed(1) : Math.round(v).toString();
+    const niceStep = raw => { const p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 5, 10].map(m => m * p).find(s => s >= raw - 1e-12); };
+    // inputs
+    $('#ai-inputs').innerHTML = ins.map(i => `<div class="ai-in">
+        <label for="ai-in-${esc(i.id)}">${esc((IL[i.id] || {}).label || i.id)}</label><output id="ai-out-${esc(i.id)}">${esc(fmt(i, i.value))} ${esc(i.unit || '')}</output>
+        <input type="range" id="ai-in-${esc(i.id)}" data-id="${esc(i.id)}" min="${+i.min}" max="${+i.max}" step="${+(i.step || niceStep((i.max - i.min) / 100))}" value="${+i.value}"></div>`).join('');
+    const setVal = (id, v) => { vals[id] = +v; const i = ins.find(x => x.id === id); $(`#ai-in-${id}`).value = v; $(`#ai-out-${id}`).textContent = `${fmt(i, v)} ${i.unit || ''}`; };
+    $('#ai-inputs').addEventListener('input', e => { const s = e.target.closest('input'); if (!s) return; setVal(s.dataset.id, s.value); preset = null; setPresetUI(); update(); });
+    // presets (each one also carries the physics solver's own answer, for an honest side-by-side)
+    const pbox = $('#ai-presets');
+    pbox.innerHTML = presets.map((p, k) => `<button class="chip" type="button" data-k="${k}" aria-pressed="false">${esc((PL[p.id] || {}).label || p.id)}</button>`).join('');
+    pbox.addEventListener('click', e => {
+      const b = e.target.closest('.chip'); if (!b) return;
+      preset = presets[+b.dataset.k]; ins.forEach((i, j) => setVal(i.id, preset.values[j])); view = session ? 'ai' : 'solver'; setPresetUI(); update();
+    });
+    const vbox = $('#ai-views');
+    vbox.innerHTML = ['ai', 'solver', 'diff'].map(k => `<button type="button" data-v="${k}">${esc(t('lab.v.' + k, { ai: 'AI', solver: 'Physics model', diff: 'Difference' }[k]))}</button>`).join('');
+    vbox.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v; setPresetUI(); draw(); });
+    function setPresetUI() {
+      pbox.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', preset === presets[+b.dataset.k]));
+      vbox.hidden = !(preset && session);
+      vbox.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === view));
+    }
+    // hillshade (light from the north-west)
+    const shade = new Float32Array(N * N);
+    for (let r = 0; r < N; r++) for (let q = 0; q < N; q++) {
+      const z = (rr, qq) => dem[Math.min(N - 1, Math.max(0, rr)) * N + Math.min(N - 1, Math.max(0, qq))];
+      const gx = (z(r, q + 1) - z(r, q - 1)) / (2 * dx), gy = (z(r + 1, q) - z(r - 1, q)) / (2 * dx);
+      const s = (1 - 6 * gx * 0.7 - 6 * gy * 0.7) / Math.sqrt(1 + 36 * (gx * gx + gy * gy));
+      shade[r * N + q] = Math.max(0, Math.min(1, 0.55 + 0.45 * s));
+    }
+    const zmax = Math.max(...dem);
+    const STOPS = [[0.05, [191, 233, 255]], [0.5, [92, 200, 255]], [1.5, [31, 127, 224]], [3, [26, 63, 168]], [6, [24, 26, 96]]];
+    const ramp = v => { for (let s = 1; s < STOPS.length; s++) if (v <= STOPS[s][0]) { const [a, ca] = STOPS[s - 1], [b, cb] = STOPS[s], f = (v - a) / (b - a); return ca.map((x, j) => x + f * (cb[j] - x)); } return STOPS[STOPS.length - 1][1]; };
+    // draw at 4x the model grid with bilinear interpolation, so water edges are smooth instead of blocky
+    const U = 4, M = N * U;
+    const off = document.createElement('canvas'); off.width = off.height = M;
+    const og = off.getContext('2d'), img = og.createImageData(M, M), px = img.data;
+    const cvs = $('#ai-canvas'), cg = cvs.getContext('2d');
+    const I0 = new Int32Array(M), I1 = new Int32Array(M), W = new Float32Array(M);
+    for (let a = 0; a < M; a++) { const s = Math.min(N - 1, Math.max(0, (a + 0.5) / U - 0.5)); I0[a] = Math.floor(s); I1[a] = Math.min(N - 1, I0[a] + 1); W[a] = s - I0[a]; }
+    const bil = (f, r, q) => { const r0 = I0[r], r1 = I1[r], q0 = I0[q], q1 = I1[q], wr = W[r], wq = W[q];
+      return (f[r0 * N + q0] * (1 - wq) + f[r0 * N + q1] * wq) * (1 - wr) + (f[r1 * N + q0] * (1 - wq) + f[r1 * N + q1] * wq) * wr; };
+    function paint(arr, diff) {
+      for (let r = 0; r < M; r++) for (let q = 0; q < M; q++) {
+        const k = r * M + q;
+        let rgb;
+        if (bil(mask, r, q) < 0.5) rgb = [9, 26, 52];
+        else {
+          const sh = bil(shade, r, q), hgt = Math.max(0, bil(dem, r, q)) / zmax;
+          rgb = [40 + 70 * hgt, 58 + 64 * hgt, 62 + 40 * hgt].map(x => x * (0.45 + 0.75 * sh));
+          const v = arr ? bil(arr, r, q) : 0;
+          if (diff) {
+            const a = Math.min(1, Math.abs(v) / 0.3);
+            const col = v > 0 ? [251, 113, 133] : [56, 189, 248];
+            if (Math.abs(v) > 0.01) rgb = rgb.map((x, j) => x + a * (col[j] - x));
+          } else if (v > 0.05) {
+            const a = Math.min(0.92, 0.55 + v / 4), col = ramp(v);
+            rgb = rgb.map((x, j) => x + a * (col[j] - x));
+          }
+        }
+        px[4 * k] = rgb[0]; px[4 * k + 1] = rgb[1]; px[4 * k + 2] = rgb[2]; px[4 * k + 3] = 255;
+      }
+      og.putImageData(img, 0, 0);
+      cg.imageSmoothingEnabled = true; cg.imageSmoothingQuality = 'high';
+      cg.drawImage(off, 0, 0, cvs.width, cvs.height);
+    }
+    function legend(diff) {
+      $('#ai-legend').innerHTML = diff
+        ? `<span>${esc(t('lab.diffl', 'AI − physics model (m)'))}</span><i class="lg diff"></i><span class="lg-t"><b>−0.3</b><b>0</b><b>+0.3</b></span>`
+        : `<span>${esc(t('lab.depth', 'Maximum flood depth (m)'))}</span><i class="lg depth"></i><span class="lg-t"><b>0</b><b>0.5</b><b>1.5</b><b>3</b><b>6+</b></span>`;
+    }
+    const solverOf = p => Float32Array.from(p.solver, v => v / 100);
+    function stats(arr, ms) {
+      let mx = 0, wet = 0;
+      for (let k = 0; k < N * N; k++) if (mask[k]) { if (arr[k] > mx) mx = arr[k]; if (arr[k] > 0.1) wet++; }
+      const rows = [[t('lab.maxd', 'Max water depth'), `${mx.toFixed(2)} m`], [t('lab.area', 'Flooded area (>10 cm)'), `${(wet * dx * dx / 1e6).toFixed(1)} km²`]];
+      if (ms != null) rows.push([t('lab.time', 'Compute time'), `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`], [t('lab.backend', 'Runs on'), t('lab.cpu', 'Your device (WASM)')]);
+      $('#ai-stats').innerHTML = rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('');
+    }
+    function draw() {
+      const m = meta.metrics || {};
+      let line = t('lab.metrics', 'Checked on {n} storms it never saw: {r} cm RMSE · {c} flood-extent agreement (CSI). The physics model needs {s} s per storm; the network, milliseconds.')
+        .replace('{n}', m.n_test).replace('{r}', m.rmse_cm).replace('{c}', m.csi).replace('{s}', m.solver_seconds);
+      if (preset) line += ' ' + t('lab.vs', 'For this preset, against the physics model: {r} cm RMSE · CSI {c}.').replace('{r}', preset.rmse_cm).replace('{c}', preset.csi);
+      $('#ai-metrics').textContent = line;
+      if (!session || view === 'solver') {
+        const p = preset || presets[0];
+        if (!p) return;
+        const s = solverOf(p); paint(s, false); legend(false); stats(s, null);
+        if (!session) $('#ai-run-l').textContent = t('lab.run', 'Run the model in my browser');
+        return;
+      }
+      if (!ai) return;
+      if (view === 'diff' && preset) { const s = solverOf(preset); paint(ai.y.map((v, k) => v - s[k]), true); legend(true); }
+      else { paint(ai.y, false); legend(false); }
+      stats(ai.y, ai.ms);
+    }
+    async function infer() {
+      const x = Float32Array.from(ins.map(i => vals[i.id]));
+      const t0 = performance.now();
+      const out = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', x, [1, x.length]) });
+      return { y: Float32Array.from(out[session.outputNames[0]].data), ms: performance.now() - t0 };
+    }
+    async function update() {
+      if (!session) { draw(); return; }
+      if (busy) { again = true; return; }
+      busy = true;
+      try { do { again = false; ai = await infer(); } while (again); }
+      catch (e) { $('#ai-metrics').textContent = t('lab.fail', 'Could not run the model: ') + e.message; }
+      busy = false; draw();
+    }
+    const runBtn = $('#ai-run');
+    runBtn.addEventListener('click', async () => {
+      if (session || runBtn.disabled) return;
+      runBtn.disabled = true;
+      const lab = $('#ai-run-l'), show = s => { lab.textContent = t('lab.loading', 'Loading the model runtime… {p}').replace('{p}', s); };
+      try {
+        show('');
+        if (!window.ort) await new Promise((res, rej) => { const s = el('script', { src: ASSET('assets/vendor/onnxruntime/ort.wasm.min.js') }); s.onload = res; s.onerror = () => rej(new Error('runtime script')); document.head.append(s); });
+        ort = window.ort;
+        const base = ASSET('assets/vendor/onnxruntime/');
+        ort.env.wasm.wasmPaths = base; ort.env.wasm.numThreads = 1;   // GitHub Pages has no cross-origin isolation → single thread
+        // fetch the WebAssembly binary ourselves so the visitor sees real progress
+        const r = await fetch(base + 'ort-wasm-simd-threaded.wasm');
+        if (!r.ok) throw new Error(`runtime HTTP ${r.status}`);
+        let buf;
+        if (r.body && r.body.getReader) {
+          const rd = r.body.getReader(), parts = []; let got = 0;
+          for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; show(`${(got / 1e6).toFixed(1)} MB`); }
+          buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+        } else buf = new Uint8Array(await r.arrayBuffer());
+        ort.env.wasm.wasmBinary = buf;
+        show('');
+        // a model can also come wrapped as JSON { "onnx_base64": "..." } for hosts that do not serve .onnx files
+        let src = ASSET(c.model);
+        if (/\.json$/i.test(c.model)) { const w = await (await fetch(src)).json(); src = Uint8Array.from(atob(w.onnx_base64), ch => ch.charCodeAt(0)); }
+        session = await ort.InferenceSession.create(src, { executionProviders: ['wasm'] });
+        await infer();   // warm-up
+        runBtn.classList.add('ready'); lab.textContent = t('lab.ready', 'Running — move the sliders');
+        view = 'ai'; setPresetUI(); await update();
+      } catch (e) {
+        console.error(e); runBtn.disabled = false; session = null;
+        lab.textContent = t('lab.fail', 'Could not load the model: ') + e.message;
+      }
+    });
+    // start on the first preset, showing the physics model's answer until the network runs
+    if (presets.length) { preset = presets[0]; ins.forEach((i, j) => setVal(i.id, preset.values[j])); view = 'solver'; }
+    setPresetUI(); draw();
+  }
+
   // ------------------------------------------------------------------ visit statistics (GoatCounter, cookie-free)
   function setupAnalytics(a) {
     const code = a && String(a.goatcounter || '').trim();
-    if (!code || PREVIEW || /^(localhost|127\.|0\.0\.0\.0)/.test(location.hostname)) return;
+    if (!code || PREVIEW || PRERENDER || /^(localhost|127\.|0\.0\.0\.0)/.test(location.hostname)) return;
     const base = `https://${encodeURIComponent(code)}.goatcounter.com`;
     const sc = document.createElement('script');
     sc.async = true; sc.src = 'https://gc.zgo.at/count.js'; sc.dataset.goatcounter = `${base}/count`;
