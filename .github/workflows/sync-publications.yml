@@ -1,0 +1,44 @@
+# Every Monday: checks your ORCID record on OpenAlex (tools/sync_publications.py).
+#  - citation counts -> content/citations.yml, committed directly (the site then rebuilds)
+#  - new journal/conference papers -> a pull request for you to review
+name: Sync publications
+
+on:
+  schedule:
+    - cron: "17 13 * * 1"      # Mondays 13:17 UTC (7:17 am in Austin)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - name: Check OpenAlex
+        run: python tools/sync_publications.py --report "$RUNNER_TEMP/report.md"
+      - name: Commit citation counts
+        run: |
+          if ! git diff --quiet -- content/citations.yml || [ -n "$(git ls-files --others --exclude-standard content/citations.yml)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add content/citations.yml
+            git commit -m "Update citation counts (OpenAlex)"
+            git push
+          fi
+      - name: Propose new papers
+        uses: peter-evans/create-pull-request@v8
+        with:
+          add-paths: content/publications.yml
+          branch: auto/new-publications
+          delete-branch: true
+          commit-message: "Add new publications found on OpenAlex"
+          title: "New publications found on OpenAlex — please review"
+          body-path: ${{ runner.temp }}/report.md
+          labels: publications
