@@ -63,20 +63,19 @@ papers:
     title: "Multi-Event Flood Risk Assessment and Adaptation Prioritization in Underserved Border Communities: Colonias in the Lower Rio Grande Valley, Texas"
     venue: "International Journal of Disaster Risk Reduction"
     details: "under review"
-    doi: "10.2139/ssrn.7228030" 
-  - year: 2026
-    type: submitted
-    authors: "Yang, H., Lee, J.W. and Lee, W."
-    title: "Where, When, and How Do Physics-Informed Deep Learning Models Improve Hurricane-Induced Compound Flooding Predictions?"
-    venue: "Water Resources Research"
-    details: "under review"
-    doi: "10.22541/essoar.15005345/v1"   
+    doi: "10.2139/ssrn.7228030"  
   - year: 2026
     type: submitted
     authors: "Lee, W., Sun, A.Y., Scanlon, B.R. and Azizzadenesheli, K."
     title: "Physics-Aware Neural Operators for Compound Flood Prediction: A Multi-Model Benchmark in the Texas Gulf Coast"
     venue: "Manuscript"
     details: "in preparation"
+  - year: 2026
+    type: submitted
+    authors: "Yang, H., Lee, J.W. and Lee, W."
+    title: "Where, When, and How Do Physics-Informed Deep Learning Models Improve Hurricane-Induced Compound Flooding Predictions?"
+    venue: "Manuscript"
+    details: "in preparation"   
   - year: 2026
     type: submitted
     authors: "Lee, W., Rateb, A., Widlansky, M.J and Little, C.M."
