@@ -220,3 +220,11 @@ papers:
     authors: "Lee, W."
     title: "Modeling of Three Dimensional Wind-Driven Hydrodynamic and Environmental Processes in the Arabian/Persian Gulf"
     venue: "Ph.D. Dissertation, Texas A&M University (advisor: J.M. Kaihatu)"
+
+  # ---------------- added from OpenAlex on 2026-12-28 — check authors, venue and details, add selected: true if you like
+  - year: 2026
+    type: conference
+    authors: "Chowdhury, M.E., Lee, J., and Lee, W."
+    title: "SHAPLEY VALUE-BASED SPATIOTEMPORAL RELATIVE CONTRIBUTION OF COMPOUND FLOOD DRIVERS"
+    venue: "Coastal Engineering Proceedings"
+    doi: "10.9753/icce.v39.management.59"
